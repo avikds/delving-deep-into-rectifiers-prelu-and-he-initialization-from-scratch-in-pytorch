@@ -18,6 +18,7 @@ python scaffold.py
 - [x] **6.** PlainNet
 - [x] **7.** layer_stds
 - [x] **8.** variance_product
+- [x] **9.** train
 
 ---
 

@@ -708,3 +708,146 @@ def per_layer_factor(stds):
 
     return float(factor)
 
+# Step 9 - train
+import os
+import gzip
+import tempfile
+import urllib.request
+import numpy as np
+
+
+def load_fashion(n_train=8000, n_test=2000):
+    """
+    Load Fashion-MNIST data from the compressed IDX files.
+
+    The downloaded files are cached in the temporary directory.
+
+    Returns:
+        tuple:
+            X_train: Standardized training images of shape (n_train, 784).
+            Y_train: Training labels.
+            X_test: Standardized test images of shape (n_test, 784).
+            Y_test: Test labels.
+    """
+
+    base = "https://storage.googleapis.com/tensorflow/tf-keras-datasets/"
+
+    def fetch(name, offset):
+        path = os.path.join(tempfile.gettempdir(), "fashion_" + name)
+
+        if not os.path.exists(path):
+            urllib.request.urlretrieve(base + name, path)
+
+        with gzip.open(path, "rb") as f:
+            return np.frombuffer(f.read(), dtype=np.uint8, offset=offset)
+
+    x = fetch("t10k-images-idx3-ubyte.gz", 16).reshape(-1, 784)[: n_train + n_test]
+    y = fetch("t10k-labels-idx1-ubyte.gz", 8)[: n_train + n_test]
+
+    X = (torch.tensor(x, dtype=torch.float32) / 255.0 - 0.2860) / 0.3530
+    Y = torch.tensor(y.astype(np.int64))
+
+    return X[:n_train], Y[:n_train], X[n_train:], Y[n_train:]
+
+
+def accuracy(model, X, Y):
+    """
+    Calculate classification accuracy without computing gradients.
+
+    Parameters:
+        model (nn.Module): Trained neural network.
+        X (torch.Tensor): Input images.
+        Y (torch.Tensor): Ground-truth labels.
+
+    Returns:
+        float: Fraction of correctly classified samples.
+    """
+
+    # Disable gradient computation during evaluation.
+    with torch.no_grad():
+
+        # Obtain predictions from the model.
+        logits = model(X)
+
+        # Select the class with the highest predicted logit.
+        predictions = logits.argmax(dim=1)
+
+        # Calculate the fraction of correctly classified samples.
+        acc = (predictions == Y).float().mean()
+
+    return float(acc.item())
+
+
+def train(model, X, Y, steps, lr=0.003, batch_size=128, seed=0):
+    """
+    Train a neural network using seeded minibatch SGD.
+
+    Uses the custom PReLU optimizer with:
+        - Momentum: 0.9
+        - Weight decay: 0.0005 for regular parameters.
+        - No weight decay for PReLU coefficients.
+
+    Parameters:
+        model (nn.Module): Neural network to train.
+        X (torch.Tensor): Training input images.
+        Y (torch.Tensor): Training labels.
+        steps (int): Number of optimization steps.
+        lr (float): Learning rate (default: 0.003).
+        batch_size (int): Minibatch size (default: 128).
+        seed (int): Random seed for minibatch sampling.
+
+    Returns:
+        list[float]: Training loss recorded after every optimization step.
+    """
+
+    if steps < 0:
+        raise ValueError("steps must be non-negative.")
+
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive.")
+
+    if len(X) == 0 or len(X) != len(Y):
+        raise ValueError("X and Y must have the same non-zero length.")
+
+    # Create the optimizer using the PReLU-specific parameter groups.
+    optimizer = prelu_optimizer(model, lr=lr)
+
+    # Create a seeded random number generator for reproducible batches.
+    g = torch.Generator().manual_seed(seed)
+
+    # Store the loss from every optimization step.
+    losses = []
+
+    # Set the model to training mode.
+    model.train()
+
+    for step in range(steps):
+
+        # Randomly sample a minibatch using the seeded generator.
+        ix = torch.randint(
+            0,
+            len(X),
+            (batch_size,),
+            generator=g
+        )
+
+        # Compute the cross-entropy loss for the sampled minibatch.
+        loss = F.cross_entropy(
+            model(X[ix]),
+            Y[ix]
+        )
+
+        # Clear gradients from the previous optimization step.
+        optimizer.zero_grad()
+
+        # Compute gradients using backpropagation.
+        loss.backward()
+
+        # Update model parameters using SGD with momentum.
+        optimizer.step()
+
+        # Record the loss as a Python float.
+        losses.append(loss.item())
+
+    return losses
+
