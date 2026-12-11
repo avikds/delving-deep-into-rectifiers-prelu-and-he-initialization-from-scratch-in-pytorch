@@ -245,3 +245,95 @@ def prelu_optimizer(model, lr=0.01, momentum=0.9, weight_decay=5e-4):
 
     return optimizer
 
+# Step 4 - he_std
+import math
+
+
+def fans(weight):
+    """
+    Calculate fan-in and fan-out for a layer's weight tensor.
+
+    Supported weight shapes:
+        - Fully connected: (d, c)
+        - Convolutional: (d, c, k, k)
+
+    Here:
+        d: Number of output channels or units.
+        c: Number of input channels or units.
+        k: Kernel size.
+
+    Returns:
+        tuple: (n, n_hat)
+            n: Number of connections into one response (fan-in).
+            n_hat: Number of connections out of one input (fan-out).
+    """
+
+    shape = tuple(weight.shape)
+
+    if len(shape) == 2:
+        # Fully connected layer.
+        d, c = shape
+
+        n = c
+        n_hat = d
+
+    elif len(shape) == 4:
+        # Convolutional layer.
+        d, c, k_h, k_w = shape
+
+        n = c * k_h * k_w
+        n_hat = d * k_h * k_w
+
+    else:
+        raise ValueError(
+            "Weight must have shape (d, c) or (d, c, k, k)."
+        )
+
+    if any(dim <= 0 for dim in shape):
+        raise ValueError("Weight dimensions must be positive.")
+
+    return int(n), int(n_hat)
+
+
+def xavier_std(n):
+    """
+    Calculate the standard deviation for Xavier initialization.
+
+    Formula:
+        std = sqrt(1 / n)
+
+    Args:
+        n (int): Number of input connections (fan-in).
+
+    Returns:
+        float: Xavier initialization standard deviation.
+    """
+
+    if n <= 0:
+        raise ValueError("n must be positive.")
+
+    return math.sqrt(1.0 / n)
+
+
+def he_std(n, a=0.0):
+    """
+    Calculate the standard deviation for He initialization,
+    generalized for Parametric ReLU (PReLU).
+
+    Formula:
+        std = sqrt(2 / ((1 + a^2) * n))
+
+    Args:
+        n (int): Number of input connections (fan-in).
+        a (float): Initial negative slope of PReLU.
+                   Defaults to 0.0 (standard ReLU).
+
+    Returns:
+        float: He initialization standard deviation.
+    """
+
+    if n <= 0:
+        raise ValueError("n must be positive.")
+
+    return math.sqrt(2.0 / ((1.0 + a**2) * n))
+
