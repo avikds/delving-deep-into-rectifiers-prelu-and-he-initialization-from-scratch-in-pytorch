@@ -12,6 +12,7 @@ python scaffold.py
 
 - [x] **1.** PReLUFunction
 - [x] **2.** PReLU
+- [x] **3.** prelu_optimizer
 
 ---
 

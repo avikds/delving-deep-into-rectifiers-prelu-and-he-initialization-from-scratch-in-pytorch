@@ -182,3 +182,66 @@ def extra_parameters(model):
         if isinstance(module, PReLU)
     )
 
+# Step 3 - prelu_optimizer
+def prelu_optimizer(model, lr=0.01, momentum=0.9, weight_decay=5e-4):
+    """
+    Create an SGD optimizer with momentum while excluding PReLU
+    coefficients from weight decay.
+
+    Parameters:
+        model (nn.Module): PyTorch model to optimize.
+        lr (float): Learning rate (default: 0.01).
+        momentum (float): SGD momentum factor (default: 0.9).
+        weight_decay (float): Weight decay for non-PReLU parameters
+                              (default: 5e-4).
+
+    Returns:
+        torch.optim.SGD: Optimizer containing separate parameter groups
+                         for regular parameters and PReLU coefficients.
+    """
+
+    # Collect learnable coefficients from every PReLU module.
+    prelu_params = []
+    prelu_param_ids = set()
+
+    for module in model.modules():
+        if isinstance(module, PReLU):
+            param = module.weight
+
+            # Avoid adding the same parameter more than once.
+            if id(param) not in prelu_param_ids:
+                prelu_params.append(param)
+                prelu_param_ids.add(id(param))
+
+    # Collect all remaining model parameters.
+    # These parameters will receive weight decay.
+    other_params = [
+        param
+        for param in model.parameters()
+        if id(param) not in prelu_param_ids
+    ]
+
+    # Build parameter groups, excluding empty groups.
+    param_groups = []
+
+    if other_params:
+        param_groups.append({
+            "params": other_params,
+            "weight_decay": weight_decay
+        })
+
+    if prelu_params:
+        param_groups.append({
+            "params": prelu_params,
+            "weight_decay": 0.0
+        })
+
+    # Create SGD optimizer with shared learning rate and momentum.
+    optimizer = torch.optim.SGD(
+        param_groups,
+        lr=lr,
+        momentum=momentum
+    )
+
+    return optimizer
+
