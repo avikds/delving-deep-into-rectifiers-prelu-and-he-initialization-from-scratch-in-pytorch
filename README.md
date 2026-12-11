@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** layer_stds
 - [x] **8.** variance_product
 - [x] **9.** train
+- [x] **10.** compare_inits
 
 ---
 

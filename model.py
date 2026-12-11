@@ -851,3 +851,125 @@ def train(model, X, Y, steps, lr=0.003, batch_size=128, seed=0):
 
     return losses
 
+# Step 10 - compare_inits
+def steps_to_reach(losses, target, window=20):
+    """
+    Find the first training step at which the moving-average loss
+    falls below the specified target.
+
+    The average is calculated over the previous `window` losses.
+
+    Parameters:
+        losses (list[float]): Training losses.
+        target (float): Target loss threshold.
+        window (int): Number of consecutive losses to average.
+
+    Returns:
+        int or None:
+            First qualifying step count, or None if the target
+            is never reached.
+    """
+
+    if window <= 0:
+        raise ValueError("window must be a positive integer.")
+
+    if window > len(losses):
+        return None
+
+    # Check every complete rolling window.
+    for t in range(window, len(losses) + 1):
+
+        # Calculate the mean of the previous window losses.
+        mean_loss = sum(losses[t - window:t]) / window
+
+        # Return the first step count below the target.
+        if mean_loss < target:
+            return t
+
+    # The target was not reached.
+    return None
+
+
+def compare_inits(
+    data,
+    depth,
+    methods=("xavier", "he"),
+    steps=300,
+    lr=0.003,
+    seed=0
+):
+    """
+    Compare different weight initialization methods on a PlainNet.
+
+    For each initialization method:
+        1. Set the random seed.
+        2. Create and initialize a PlainNet.
+        3. Measure the initial forward and backward standard deviations.
+        4. Train the network.
+        5. Record training losses, first-layer gradient standard
+           deviation, convergence steps, and test accuracy.
+
+    Parameters:
+        data (tuple): (X_train, Y_train, X_test, Y_test).
+        depth (int): Number of weight layers in the network.
+        methods (tuple): Initialization methods to compare.
+        steps (int): Number of training steps.
+        lr (float): Learning rate.
+        seed (int): Random seed for reproducibility.
+
+    Returns:
+        dict: Results indexed by initialization method.
+              Each entry contains:
+                  - losses: Training losses.
+                  - first_grad: Initial first-layer gradient std.
+                  - reach: Steps required to reach loss below 1.0.
+                  - acc: Final test accuracy.
+    """
+
+    # Unpack the training and testing datasets.
+    X_train, Y_train, X_test, Y_test = data
+
+    # Store results for each initialization method.
+    results = {}
+
+    # Run the experiment separately for each method.
+    for method in methods:
+
+        # Reset the random seed for a fair comparison.
+        torch.manual_seed(seed)
+
+        # Create and initialize the plain neural network.
+        model = init_weights_(
+            PlainNet(depth),
+            method=method
+        )
+
+        # Measure forward and backward standard deviations
+        # before training, using the first 256 training samples.
+        fwd, bwd = layer_stds(
+            model,
+            X_train[:256],
+            Y_train[:256]
+        )
+
+        # Train the model using the specified learning rate
+        # and the same random seed for minibatch sampling.
+        losses = train(
+            model,
+            X_train,
+            Y_train,
+            steps=steps,
+            lr=lr,
+            seed=seed
+        )
+
+        # Record all relevant experimental results.
+        results[method] = {
+            "losses": losses,
+            "first_grad": bwd[0],
+            "reach": steps_to_reach(losses, target=1.0),
+            "acc": accuracy(model, X_test, Y_test)
+        }
+
+    return results
+
