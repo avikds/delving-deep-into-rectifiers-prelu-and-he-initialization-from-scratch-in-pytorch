@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** PReLU
 - [x] **3.** prelu_optimizer
 - [x] **4.** he_std
+- [x] **5.** init_weights_
 
 ---
 

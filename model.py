@@ -337,3 +337,73 @@ def he_std(n, a=0.0):
 
     return math.sqrt(2.0 / ((1.0 + a**2) * n))
 
+# Step 5 - init_weights_
+def init_weights_(model, method="he", a=0.0, mode="fan_in"):
+    """
+    Reinitialize all Linear and Conv2d layers in a model.
+
+    Supported initialization methods:
+        - "he": He initialization, generalized for PReLU.
+        - "xavier": Xavier initialization.
+        - Numeric value: Uses the value as a fixed standard deviation.
+
+    Parameters:
+        model (nn.Module): PyTorch model to initialize.
+        method (str or float): Initialization method or fixed standard deviation.
+        a (float): Initial negative slope for PReLU (default: 0.0).
+        mode (str): Determines which fan value to use:
+                    "fan_in"  - Number of connections into one response.
+                    "fan_out" - Number of connections out of one input.
+
+    Returns:
+        nn.Module: The reinitialized model.
+    """
+
+    # Validate the initialization mode.
+    if mode not in ("fan_in", "fan_out"):
+        raise ValueError("mode must be either 'fan_in' or 'fan_out'.")
+
+    # Reinitialize weights without tracking gradients.
+    with torch.no_grad():
+
+        # Iterate through every module in the model.
+        for layer in model.modules():
+
+            # Initialize only Linear and Conv2d layers.
+            if isinstance(layer, (nn.Linear, nn.Conv2d)):
+
+                # Calculate fan-in and fan-out.
+                n, n_hat = fans(layer.weight)
+
+                # Select the appropriate fan value.
+                fan = n if mode == "fan_in" else n_hat
+
+                # Determine the weight standard deviation.
+                if method == "he":
+                    std = he_std(fan, a)
+
+                elif method == "xavier":
+                    std = xavier_std(fan)
+
+                elif isinstance(method, (int, float)) and not isinstance(method, bool):
+                    std = float(method)
+
+                    if not math.isfinite(std) or std < 0:
+                        raise ValueError(
+                            "The constant standard deviation must be finite and non-negative."
+                        )
+
+                else:
+                    raise ValueError(
+                        "method must be 'he', 'xavier', or a numeric standard deviation."
+                    )
+
+                # Initialize weights from a zero-mean Gaussian distribution.
+                layer.weight.normal_(mean=0.0, std=std)
+
+                # Initialize biases to zero, if present.
+                if layer.bias is not None:
+                    layer.bias.zero_()
+
+    return model
+
