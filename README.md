@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** init_weights_
 - [x] **6.** PlainNet
 - [x] **7.** layer_stds
+- [x] **8.** variance_product
 
 ---
 

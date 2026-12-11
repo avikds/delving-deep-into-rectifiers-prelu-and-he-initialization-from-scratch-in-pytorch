@@ -611,3 +611,100 @@ def layer_stds(model, x, labels):
 
     return forward, backward
 
+# Step 8 - variance_product
+def variance_product(model, a=0.0, direction="forward"):
+    """
+    Calculate the theoretical variance change across a network.
+
+    The calculation follows the product formula:
+
+        Product = Π [0.5 * (1 + a²) * n_l * Var(W_l)]
+
+    The first weight layer is skipped.
+
+    Parameters:
+        model (nn.Module): Neural network model.
+        a (float): Negative slope of the rectifier (default: 0.0).
+        direction (str): Determines the connection count:
+                         "forward"  -> fan-in.
+                         "backward" -> fan-out.
+
+    Returns:
+        float: Product of the theoretical variance factors.
+    """
+
+    if direction not in ("forward", "backward"):
+        raise ValueError(
+            "direction must be either 'forward' or 'backward'."
+        )
+
+    # Collect all Linear and Conv2d weight layers
+    # in their model.modules() traversal order.
+    weight_layers = [
+        module
+        for module in model.modules()
+        if isinstance(module, (nn.Linear, nn.Conv2d))
+    ]
+
+    # Start with the multiplicative identity.
+    product = 1.0
+
+    # Skip the first weight layer, as required by the paper's comparison.
+    for layer in weight_layers[1:]:
+
+        # Calculate fan-in and fan-out.
+        n, n_hat = fans(layer.weight)
+
+        # Select the appropriate connection count.
+        if direction == "forward":
+            connections = n
+        else:
+            connections = n_hat
+
+        # Calculate the variance of the layer's actual weights.
+        weight_variance = layer.weight.var().item()
+
+        # Calculate the theoretical variance propagation factor.
+        factor = (
+            0.5
+            * (1.0 + a**2)
+            * connections
+            * weight_variance
+        )
+
+        # Accumulate the product across layers.
+        product *= factor
+
+    return float(product)
+
+
+def per_layer_factor(stds):
+    """
+    Calculate the average standard-deviation scaling factor per layer.
+
+    Formula:
+        (stds[-1] / stds[0]) ** (1 / (len(stds) - 1))
+
+    Parameters:
+        stds (list): Standard deviations measured across layers.
+
+    Returns:
+        float: Average multiplicative change in standard deviation
+               from one layer to the next.
+    """
+
+    if len(stds) < 2:
+        raise ValueError(
+            "At least two standard deviations are required."
+        )
+
+    if stds[0] <= 0:
+        raise ValueError(
+            "The first standard deviation must be positive."
+        )
+
+    # Calculate the average multiplicative change per layer.
+    factor = (stds[-1] / stds[0]) ** (1.0 / (len(stds) - 1))
+
+    return float(factor)
+
