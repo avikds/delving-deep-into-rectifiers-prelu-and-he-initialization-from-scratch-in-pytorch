@@ -973,3 +973,108 @@ def compare_inits(
 
     return results
 
+# Step 11 - compare_activations
+def compare_activations(data, depth=30, steps=300, lr=0.003, seed=0):
+    """
+    Compare ReLU, channel-wise PReLU, and channel-shared PReLU
+    on a deep PlainNet.
+
+    All three configurations use:
+        - The same random seed.
+        - The same network depth.
+        - He initialization.
+        - The same training dataset and minibatch settings.
+        - The same learning rate and number of training steps.
+
+    Initialization settings:
+        - ReLU: a = 0.0
+        - PReLU: a = 0.25
+        - PReLU Shared: a = 0.25
+
+    Parameters:
+        data (tuple): (X_train, Y_train, X_test, Y_test).
+        depth (int): Number of weight layers (default: 30).
+        steps (int): Number of training steps (default: 300).
+        lr (float): Learning rate (default: 0.003).
+        seed (int): Random seed (default: 0).
+
+    Returns:
+        dict: Results for each activation configuration, containing:
+            - losses: Training losses as Python floats.
+            - acc: Final test accuracy.
+            - extra: Total number of PReLU coefficients.
+            - coeffs: Mean learned coefficient of each PReLU layer.
+    """
+
+    # Unpack the training and testing datasets.
+    X_train, Y_train, X_test, Y_test = data
+
+    # Define the activation configurations and their
+    # corresponding initial negative slopes.
+    activations = {
+        "relu": 0.0,
+        "prelu": 0.25,
+        "prelu_shared": 0.25
+    }
+
+    # Store the results of all three experiments.
+    results = {}
+
+    # Run the experiment in the specified activation order.
+    for act, a in activations.items():
+
+        # Reset the random seed for a reproducible comparison.
+        torch.manual_seed(seed)
+
+        # Create a PlainNet with the selected activation.
+        model = PlainNet(
+            depth=depth,
+            act=act
+        )
+
+        # Apply He initialization using the appropriate
+        # starting negative slope for the activation.
+        init_weights_(
+            model,
+            method="he",
+            a=a
+        )
+
+        # Train the model using the same training configuration.
+        losses = train(
+            model,
+            X_train,
+            Y_train,
+            steps=steps,
+            lr=lr,
+            seed=seed
+        )
+
+        # Evaluate the trained model on the test dataset.
+        acc = accuracy(
+            model,
+            X_test,
+            Y_test
+        )
+
+        # Count the total number of PReLU coefficients.
+        extra = extra_parameters(model)
+
+        # Collect the mean learned coefficient from every
+        # PReLU module, preserving their model order.
+        coeffs = [
+            float(module.weight.mean().item())
+            for module in model.modules()
+            if isinstance(module, PReLU)
+        ]
+
+        # Store the experimental results.
+        results[act] = {
+            "losses": losses,
+            "acc": acc,
+            "extra": extra,
+            "coeffs": coeffs
+        }
+
+    return results
+

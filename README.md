@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** variance_product
 - [x] **9.** train
 - [x] **10.** compare_inits
+- [x] **11.** compare_activations
 
 ---
 
