@@ -15,6 +15,7 @@ python scaffold.py
 - [x] **3.** prelu_optimizer
 - [x] **4.** he_std
 - [x] **5.** init_weights_
+- [x] **6.** PlainNet
 
 ---
 

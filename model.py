@@ -407,3 +407,150 @@ def init_weights_(model, method="he", a=0.0, mode="fan_in"):
 
     return model
 
+# Step 6 - PlainNet
+class PlainNet(nn.Module):
+    """
+    Deep fully connected neural network with rectifier activations.
+
+    The network contains:
+        - depth - 1 hidden Linear layers.
+        - One activation after each hidden Linear layer.
+        - One final Linear output layer (head).
+
+    Supported activations:
+        - "relu": Standard ReLU.
+        - "prelu": Channel-wise PReLU.
+        - "prelu_shared": Channel-shared PReLU.
+
+    No normalization, dropout, or skip connections are used.
+
+    Args:
+        depth (int): Total number of weight layers, including the output layer.
+        width (int): Number of neurons in each hidden layer.
+        act (str): Activation function to use.
+        n_in (int): Number of input features.
+        n_classes (int): Number of output classes.
+    """
+
+    def __init__(
+        self,
+        depth=30,
+        width=128,
+        act="relu",
+        n_in=784,
+        n_classes=10
+    ):
+        super().__init__()
+
+        # Validate the network configuration.
+        if depth < 2:
+            raise ValueError("depth must be at least 2.")
+
+        if width < 1 or n_in < 1 or n_classes < 1:
+            raise ValueError(
+                "width, n_in, and n_classes must be positive."
+            )
+
+        if act not in ("relu", "prelu", "prelu_shared"):
+            raise ValueError(
+                "act must be 'relu', 'prelu', or 'prelu_shared'."
+            )
+
+        # Store the network configuration.
+        self.depth = depth
+        self.width = width
+        self.act_type = act
+        self.n_in = n_in
+        self.n_classes = n_classes
+
+        # Create depth - 1 hidden Linear layers.
+        # The first layer maps n_in features to width.
+        # All subsequent hidden layers map width to width.
+        self.layers = nn.ModuleList([
+            nn.Linear(
+                n_in if i == 0 else width,
+                width
+            )
+            for i in range(depth - 1)
+        ])
+
+        # Create one activation module for every hidden layer.
+        self.acts = nn.ModuleList()
+
+        for _ in range(depth - 1):
+
+            if act == "relu":
+                activation = nn.ReLU()
+
+            elif act == "prelu":
+                # One learnable coefficient per hidden feature.
+                activation = PReLU(width)
+
+            else:
+                # One learnable coefficient shared across features.
+                activation = PReLU()
+
+            self.acts.append(activation)
+
+        # Final output layer (classifier head).
+        self.head = nn.Linear(width, n_classes)
+
+    def responses(self, x):
+        """
+        Return the pre-activation responses of every weight layer.
+
+        The input is flattened into shape (B, n_in).
+
+        Returns:
+            list[torch.Tensor]:
+                A list containing depth tensors:
+                - One pre-activation response per hidden layer.
+                - The final output layer's response as the last element.
+        """
+
+        # Flatten the input while preserving the batch dimension.
+        x = x.reshape(x.shape[0], -1)
+
+        if x.shape[1] != self.n_in:
+            raise ValueError(
+                f"Expected {self.n_in} input features, "
+                f"but received {x.shape[1]}."
+            )
+
+        # Store the pre-activation responses of all layers.
+        outputs = []
+
+        # Process the hidden layers.
+        for layer, activation in zip(self.layers, self.acts):
+
+            # Compute the linear response before activation.
+            x = layer(x)
+
+            # Save the pre-activation response.
+            outputs.append(x)
+
+            # Apply the corresponding rectifier activation.
+            x = activation(x)
+
+        # Compute the final output layer's response.
+        x = self.head(x)
+
+        # The head output is the final response.
+        outputs.append(x)
+
+        return outputs
+
+    def forward(self, x):
+        """
+        Forward pass returning the network's final logits.
+
+        Args:
+            x (torch.Tensor): Input batch.
+
+        Returns:
+            torch.Tensor: Output logits of shape (B, n_classes).
+        """
+
+        # The final element of responses is the head's output.
+        return self.responses(x)[-1]
+
