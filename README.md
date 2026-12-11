@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** PReLUFunction
+- [x] **2.** PReLU
 
 ---
 

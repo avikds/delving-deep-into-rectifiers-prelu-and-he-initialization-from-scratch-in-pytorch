@@ -115,3 +115,70 @@ class PReLUFunction(torch.autograd.Function):
 
         return grad_y, grad_a
 
+# Step 2 - PReLU
+import torch.nn as nn
+
+
+class PReLU(nn.Module):
+    """
+    Parametric ReLU (PReLU) activation module.
+
+    Supports:
+        - Channel-wise PReLU: one learnable coefficient per channel.
+        - Channel-shared PReLU: one learnable coefficient shared
+          across all channels.
+
+    Args:
+        num_parameters (int): Number of learnable coefficients.
+                              Use 1 for channel-shared PReLU,
+                              or C for channel-wise PReLU.
+        init (float): Initial value of every coefficient (default: 0.25).
+    """
+
+    def __init__(self, num_parameters=1, init=0.25):
+        super().__init__()
+
+        if num_parameters < 1:
+            raise ValueError("num_parameters must be at least 1.")
+
+        # Initialize learnable PReLU coefficients.
+        # nn.Parameter ensures that these coefficients are
+        # registered as trainable model parameters.
+        self.weight = nn.Parameter(
+            torch.full((num_parameters,), float(init))
+        )
+
+    def forward(self, x):
+        """
+        Apply the custom PReLU activation function.
+
+        Args:
+            x (torch.Tensor): Input tensor of shape (B, C)
+                              or (B, C, H, W).
+
+        Returns:
+            torch.Tensor: PReLU-activated output.
+        """
+
+        # Use the custom autograd function implemented in Step 1.
+        return PReLUFunction.apply(x, self.weight)
+
+
+def extra_parameters(model):
+    """
+    Calculate the total number of learnable PReLU coefficients
+    across all PReLU modules in a model.
+
+    Args:
+        model (nn.Module): PyTorch model.
+
+    Returns:
+        int: Total number of PReLU coefficients.
+    """
+
+    return sum(
+        module.weight.numel()
+        for module in model.modules()
+        if isinstance(module, PReLU)
+    )
+
