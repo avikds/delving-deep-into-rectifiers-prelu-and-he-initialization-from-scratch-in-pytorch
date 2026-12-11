@@ -16,6 +16,7 @@ python scaffold.py
 - [x] **4.** he_std
 - [x] **5.** init_weights_
 - [x] **6.** PlainNet
+- [x] **7.** layer_stds
 
 ---
 

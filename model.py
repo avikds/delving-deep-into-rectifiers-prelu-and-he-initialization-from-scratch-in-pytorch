@@ -554,3 +554,60 @@ class PlainNet(nn.Module):
         # The final element of responses is the head's output.
         return self.responses(x)[-1]
 
+# Step 7 - layer_stds
+import torch.nn.functional as F
+
+
+def layer_stds(model, x, labels):
+    """
+    Measure the standard deviation of forward responses and their
+    backward gradients at every layer of a PlainNet.
+
+    Parameters:
+        model (PlainNet): Deep neural network.
+        x (torch.Tensor): Input batch.
+        labels (torch.Tensor): Ground-truth class labels.
+
+    Returns:
+        tuple:
+            forward (list[float]): Standard deviation of each layer's
+                                   pre-activation response.
+            backward (list[float]): Standard deviation of each layer's
+                                    gradient after backpropagation.
+
+        Both lists contain one entry per weight layer, with the
+        output head's measurements appearing last.
+    """
+
+    # Obtain the pre-activation responses from every layer.
+    ys = model.responses(x)
+
+    # Retain gradients for all intermediate response tensors.
+    # This allows us to inspect their gradients after backward().
+    for y in ys:
+        y.retain_grad()
+
+    # Compute the cross-entropy loss using the final layer's logits.
+    loss = F.cross_entropy(ys[-1], labels)
+
+    # Backpropagate the loss through the entire network.
+    loss.backward()
+
+    # Measure the standard deviation of forward responses.
+    forward = [
+        y.std().item()
+        for y in ys
+    ]
+
+    # Measure the standard deviation of backward gradients.
+    backward = [
+        y.grad.std().item()
+        for y in ys
+    ]
+
+    # Clear parameter gradients so the measurement does not
+    # leave accumulated gradients in the model.
+    model.zero_grad()
+
+    return forward, backward
+
